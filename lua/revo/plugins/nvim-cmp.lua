@@ -101,8 +101,12 @@ return {
                     "s",
                 }),
                 ["<S-Tab>"] = cmp.mapping(function(fallback)
-                    if require("luasnip").jumpable(-1) then
-                        vim.fn.feedkeys(vim.api.nvim_replace_termcodes("<Plug>luasnip-jump-prev", true, true, true), "")
+                    if require("luasnip").expandable() then
+                        require("luasnip").expand()
+                        if require("luasnip").jumpable(1) then
+                            vim.fn.feedkeys(vim.api.nvim_replace_termcodes("<Plug>luasnip-jump-next", true, true, true),
+                                "")
+                        end
                     else
                         fallback()
                     end
