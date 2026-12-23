@@ -4,6 +4,7 @@ local function get_paths_from_buf(figure_name, buf_path)
     vim.fn.mkdir(figures_path, "p")
     local rnote_template_path = vim.fn.stdpath('config') .. "/lua/revo/assets/template.rnote"
     return {
+        root = path,
         figures_path = figures_path,
         rnote = figures_path .. figure_name .. ".rnote",
         svg = figures_path .. figure_name .. ".svg",
@@ -54,15 +55,30 @@ local function figure_str(file_name)
     return "#image(width: 50%, \"figures/" .. file_name .. "\")"
 end
 
-function Figure(opts)
+function FigureNew(opts)
     local name = opts.fargs[1]
+    if name == nil then
+        local index = 1;
+        while true do
+            name = "UnnamedFigure" .. tostring(index)
+            local paths = get_paths(name);
+            if vim.fn.filereadable(paths.rnote) == 0 then
+                break;
+            end
+            index = index + 1;
+        end
+    end
     local paths = get_paths(name)
     if vim.fn.filereadable(paths.rnote) == 0 then
         vim.fn.system({ "cp", paths.template, paths.rnote })
+        while vim.fn.filereadable(paths.rnote) == 0 do
+
+        end
+        print("compiling")
         compile_figure(paths)
     end
     vim.api.nvim_paste("\n" .. figure_str(name .. ".svg") .. "\n", false, -1)
-    FigureEdit(opts)
+    FigureEdit({ fargs = { name } })
 end
 
 function FigureEdit(opts)
@@ -72,6 +88,26 @@ function FigureEdit(opts)
         error("Figure does not exist: " .. name)
     end
     vim.fn.jobstart({ "rnote", paths.rnote }, { detach = true })
+end
+
+function FigureRename(opts)
+    local current_name = opts.fargs[1]
+    local new_name = opts.fargs[2]
+    local current_paths = get_paths(current_name);
+    local new_paths = get_paths(new_name);
+    if vim.fn.filereadable(current_paths.rnote) == 0 then
+        error("Figure does not exist: " .. current_name)
+    end
+    if vim.fn.filereadable(new_paths.rnote) == 1 then
+        error("Figure already exists: " .. new_name)
+    end
+    vim.fn.system{"mv", current_paths.rnote, new_paths.rnote};
+    if vim.fn.filereadable(current_paths.svg) then
+        vim.fn.system{"mv", current_paths.svg, new_paths.svg};
+    end
+
+    vim.cmd("vimgrep /figures/".. current_name .."/j " .. current_paths.root .. "/**/*.typ")
+    vim.cmd("cfdo %s/figures\\/" .. current_name .. "/figures\\/" .. new_name .. "/ge | update")
 end
 
 function FigureUpdate(opts)
@@ -136,7 +172,8 @@ vim.api.nvim_create_autocmd({ "BufAdd" }, {
     end
 })
 
-vim.api.nvim_create_user_command("Figure", Figure, { nargs = 1 })
+vim.api.nvim_create_user_command("FigureNew", FigureNew, { nargs = "?" })
 vim.api.nvim_create_user_command("FigureEdit", FigureEdit, { nargs = 1, complete = figure_complete })
+vim.api.nvim_create_user_command("FigureRename", FigureRename, { nargs = "*", complete = figure_complete })
 vim.api.nvim_create_user_command("FigureUpdate", FigureUpdate, { nargs = 1, complete = figure_complete })
 vim.api.nvim_create_user_command("FigureUpdateAll", FigureUpdateAll, { nargs = 0 })
